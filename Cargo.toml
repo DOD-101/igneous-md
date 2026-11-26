@@ -14,7 +14,7 @@ authors = ["David Thievon"]
 
 igneous-md-viewer = { version = "*", path = "crates/igneous-md-viewer" }
 igneous-md-protocol = { version = "*", path = "crates/igneous-md-protocol" }
-clap = { version = "4.5.16", features = ["derive"] }
+clap = { version = "4.5.16", features = ["derive", "env"] }
 clap_complete = "4.5.44"
 
 [workspace.metadata.crane]

@@ -39,11 +39,7 @@ use std::{
     io::{self, Write},
     time::Duration,
 };
-use tokio::{
-    net::TcpListener,
-    task::{AbortHandle, spawn_blocking},
-    time::timeout,
-};
+use tokio::{net::TcpListener, task::spawn_blocking, time::timeout};
 
 /// How long to wait for the viewer to finish exporting before giving up
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -146,7 +142,8 @@ async fn run() -> Result<(), Error> {
         Action::View {
             path,
             css,
-            port,
+            mut port,
+            port_file,
             update_rate,
             #[cfg(feature = "viewer")]
             no_viewer,
@@ -184,49 +181,41 @@ async fn run() -> Result<(), Error> {
                 }
             }
 
-            let mut existing_port = None;
-            // if no port was given explicitly
+            // if no port was given we
             if port == 0 {
-                match fs::read_to_string(paths::SERVER_PORT_FILE) {
-                    Ok(content) => {
-                        if let Ok(port) = content.parse::<u16>() {
-                            if server::test_server_connection(port).await {
-                                log::info!("Connecting to existing server on port {port}");
-                                existing_port = Some(port);
-                            }
-                        } else {
-                            log::debug!(
-                                "{} is invalid. Attempting to delete.",
-                                paths::SERVER_PORT_FILE
-                            );
-                            paths::attempt_delete_port_file();
+                match fs::read_to_string(&port_file).map(|c| c.parse::<u16>()) {
+                    Ok(Ok(p)) => {
+                        if server::test_server_connection(p).await {
+                            log::info!("Connecting to existing server on port {p}");
+                            port = p;
                         }
+                    }
+                    Ok(Err(_err)) => {
+                        log::debug!("{} is invalid. Attempting to delete.", port_file.display());
+                        paths::attempt_delete_port_file(&port_file);
+
+                        port = get_free_port().await.unwrap();
                     }
                     Err(e) => {
                         log::info!("No port file found.");
-                        log::debug!("While reading {}: {e}", paths::SERVER_PORT_FILE);
+                        log::debug!("While reading {}: {e}", port_file.display());
+
+                        port = get_free_port().await.unwrap();
                     }
                 }
             }
 
-            let mut server_handle: Option<AbortHandle> = None;
-            let tcp_port = if let Some(p) = existing_port {
-                p
-            } else {
-                let p = get_free_port().await.unwrap();
+            let config = Config::new_from_disk(cli.config.clone())
+                .map_err(Error::ConfigFromDiskFailed)?
+                .into();
+            let server_handle = Some(
+                tokio::spawn(async move {
+                    server::Server::new(config).start(port).await;
+                })
+                .abort_handle(),
+            );
 
-                let config = Config::new_from_disk(cli.config.clone())
-                    .map_err(Error::ConfigFromDiskFailed)?
-                    .into();
-                server_handle = Some(
-                    tokio::spawn(async move {
-                        server::Server::new(config).start(p).await;
-                    })
-                    .abort_handle(),
-                );
-
-                p
-            };
+            paths::attempt_write_port_file(port, &port_file);
 
             #[cfg(feature = "viewer")]
             let viewer_handle = if !no_viewer {
@@ -241,7 +230,7 @@ async fn run() -> Result<(), Error> {
                 Some(thread::spawn(move || {
                     let address = Address::new(
                         "localhost",
-                        tcp_port,
+                        port,
                         update_rate,
                         css.as_deref(),
                         path.as_str(),
@@ -271,7 +260,7 @@ async fn run() -> Result<(), Error> {
 
             handle.abort();
 
-            attempt_delete_port_file();
+            attempt_delete_port_file(&port_file);
 
             Ok(())
         }

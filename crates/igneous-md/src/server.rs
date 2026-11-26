@@ -24,7 +24,6 @@ use crate::{
     client::{Client, ClientHandle, ClientInputMsg},
     config::Config,
     handshake::{HandshakeError, perform_handshake},
-    paths,
 };
 use igneous_md_protocol::{AsMsg, ClientMsg, ServerMsg};
 
@@ -61,14 +60,15 @@ impl Server {
     /// Start the server
     pub async fn start(mut self, port: u16) {
         let listener = match TcpListener::bind(format!("127.0.0.1:{port}")).await {
-            Ok(l) => l,
+            Ok(l) => {
+                log::info!("Started igneous-md server on port {port}");
+                l
+            }
             Err(e) => {
                 log::error!("Failed to bind tcp socket with port {port}: {e}");
                 return;
             }
         };
-
-        paths::attempt_write_port_file(port);
 
         let _watcher = match self.watch_config(&self.config.config_dir) {
             Ok(w) => w,

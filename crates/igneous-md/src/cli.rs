@@ -53,8 +53,11 @@ pub enum Action {
         #[cfg(feature = "viewer")]
         no_viewer: bool,
         /// Port to run the server on
-        #[arg(short, long, default_value = "0")]
+        #[arg(short, long, default_value = "0", env = "IGNEOUS_PORT")]
         port: u16,
+        /// File to write the port the server is running on into
+        #[arg(long, default_value = "/tmp/igneous-md", env = "IGNEOUS_PORT_FILE")]
+        port_file: PathBuf,
         // TODO: Add this option back in here once viewer is updated to not need an http server
         // /// Open browser tab
         // #[arg(short, long, visible_aliases = ["web"], default_value = "false")]
