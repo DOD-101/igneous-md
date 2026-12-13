@@ -113,6 +113,9 @@ and then
 
 ## Usage
 
+<!-- TODO: rewrite this section: `view`/`convert` were removed, the viewer is a separate binary,
+the `e` export keybinding is gone, and the viewer has to be installed alongside the server. -->
+
 ```
 igneous-md view path/to/file.md
 ```

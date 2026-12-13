@@ -137,11 +137,3 @@ pub fn css_dir(config_dir: &Path) -> PathBuf {
 pub fn code_highlight_dir(config_dir: &Path) -> PathBuf {
     config_dir.join("css/hljs")
 }
-
-/// Get the path to export a file, based off of the given config dir
-pub fn export_path(config_dir: &Path) -> PathBuf {
-    config_dir.join(format!(
-        "export-{}.pdf",
-        chrono::Local::now().format("%y-%m-%d-%H-%M-%S"),
-    ))
-}

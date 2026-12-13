@@ -11,11 +11,7 @@ css: string, } } | { "t": "HtmlUpdate", "c": {
 /**
  * Html content
  */
-html: string, } } | { "t": "Export", "c": { 
-/**
- * The path to export to
- */
-path: string, } } | { "t": "Exit", "c": { 
+html: string, } } | { "t": "Exit", "c": { 
 /**
  * If the exit is due to an error
  */

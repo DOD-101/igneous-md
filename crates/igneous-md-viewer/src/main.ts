@@ -47,7 +47,7 @@ let cssReady = false;
 // WebSocket
 
 const ws = new WebSocket(
-  `ws://${window.location.host}/ws/?md_path=${params.get("path")}&update_rate=${params.get("update_rate")}`,
+  `ws://${window.location.host}/ws/?md_path=${encodeURIComponent(params.get("path") ?? "")}&update_rate=${params.get("update_rate")}`,
 );
 
 /** Send a typed client message over the WebSocket. */
@@ -98,10 +98,6 @@ ws.onmessage = (event: MessageEvent) => {
       maybeStartExport();
       break;
 
-    case "Export":
-      window.webkit.messageHandlers.exportPDF.postMessage(data.c.path);
-      break;
-
     // case "Exit":
     //     window.webkit.messageHandlers.exit.postMessage("");
     //     break;
@@ -125,10 +121,6 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
 
     case "C":
       send({ t: "ChangeCss", c: { index: -1, relative: true } });
-      break;
-
-    case "e":
-      send({ t: "RequestExport" });
       break;
 
     case "r":
@@ -156,10 +148,6 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
         top: document.body.scrollHeight,
         behavior: "smooth",
       });
-      break;
-
-    case "p":
-      send({ t: "RequestExport" });
       break;
 
     default:

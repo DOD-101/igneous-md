@@ -5,7 +5,6 @@
 //! Each client connection is spawned as its own task, sharing a single [Config] between all clients.
 //!
 //! [`Client`]s are not directly in the server, but rather their [`ClientHandle`] is tracked.
-use futures_util::{SinkExt, StreamExt};
 use notify::{INotifyWatcher, Watcher};
 use std::{
     collections::HashMap,
@@ -15,17 +14,17 @@ use std::{
 };
 use tokio::{
     net::{TcpListener, TcpStream},
+    spawn,
     sync::mpsc,
-    task::{JoinError, JoinSet},
+    task::{JoinError, JoinHandle, JoinSet},
 };
-use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 use crate::{
     client::{Client, ClientHandle, ClientInputMsg},
     config::Config,
+    errors::Error,
     handshake::{HandshakeError, perform_handshake},
 };
-use igneous_md_protocol::{AsMsg, ClientMsg, ServerMsg};
 
 /// Server facilitating communication to the clients
 #[derive(Debug)]
@@ -57,36 +56,50 @@ impl Server {
         }
     }
 
-    /// Start the server
-    pub async fn start(mut self, port: u16) {
-        let listener = match TcpListener::bind(format!("127.0.0.1:{port}")).await {
-            Ok(l) => {
-                log::info!("Started igneous-md server on port {port}");
-                l
-            }
-            Err(e) => {
-                log::error!("Failed to bind tcp socket with port {port}: {e}");
-                return;
-            }
-        };
+    /// Start the server on a new tokio task
+    ///
+    /// Returns the server task and the bound port. The server exits when its last client
+    /// disconnects.
+    pub async fn start(mut self, port: u16) -> Result<(JoinHandle<()>, u16), Error> {
+        let listener = TcpListener::bind(format!("127.0.0.1:{port}"))
+            .await
+            .map_err(Error::ServerBindFailed)?;
 
-        let _watcher = match self.watch_config(&self.config.config_dir) {
-            Ok(w) => w,
-            Err(e) => {
-                log::error!("Failed to watch config dir: {e}");
-                return;
-            }
-        };
+        let bound_port = listener
+            .local_addr()
+            .map_err(Error::ServerBindFailed)?
+            .port();
+
+        log::info!("Started igneous-md server on port {bound_port}");
+
+        let watcher = self
+            .watch_config(&self.config.config_dir)
+            .map_err(Error::ConfigWatchFailed)?;
 
         let mut client_id = 0;
-        loop {
-            tokio::select! {
-                Ok(accept_result) = listener.accept() => self.handle_accept(&mut client_id, accept_result.0).await,
-                Some(input_msg) = self.input_rx.recv() => self.handle_input(input_msg),
-                Some(exited_res) = self.client_tasks.join_next(), if !self.client_tasks.is_empty()
-                                    => self.handle_client_exit(exited_res),
+        let handle = spawn(async move {
+            // Keep the watcher alive for as long as the server loop runs.
+            let _watcher = watcher;
+
+            loop {
+                tokio::select! {
+                    Ok(accept_result) = listener.accept() => self.handle_accept(&mut client_id, accept_result.0).await,
+                    Some(input_msg) = self.input_rx.recv() => self.handle_input(input_msg),
+                    Some(exited_res) = self.client_tasks.join_next(), if !self.client_tasks.is_empty()
+                                        => {
+                        self.handle_client_exit(exited_res);
+
+                        // TODO: this also ends a server the user started with `serve` on a page
+                        // reload or reconnect. Only exit when the server was started by a viewer.
+                        if self.clients.is_empty() {
+                            break;
+                        }
+                    },
+                }
             }
-        }
+        });
+
+        Ok((handle, bound_port))
     }
 
     /// Helper method for accepting new clients
@@ -107,7 +120,7 @@ impl Server {
                 if !e.no_upgrade() {
                     log::error!("Failed to upgrade connection to ws: {e}");
                 } else {
-                    log::debug!("Attempted non-ws upgrade connection.")
+                    log::debug!("Connection ended before the ws upgrade completed.")
                 }
                 return;
             }
@@ -158,6 +171,8 @@ impl Server {
         let id = match exited_res {
             Ok(id) => id,
             Err(e) => {
+                // TODO: the id is unknown here, so it stays in `clients` and the server never
+                // sees itself as empty. Break on `client_tasks.is_empty()` instead.
                 log::warn!("Client panicked: {e}");
                 return;
             }
@@ -200,30 +215,11 @@ impl Server {
         Ok(watcher)
     }
 }
+// TODO:  remove this and just use a RwLock
 
 /// Input messages to the server
 #[derive(Debug, Clone)]
 enum ServerInputMsg {
     /// Config updated
     ConfigUpdate(Config),
-}
-
-/// Test if there is a server running on the given port
-pub async fn test_server_connection(port: u16) -> bool {
-    let Ok((mut socket, _)) =
-        tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/ws/?md_path=/dev/null"))
-            .await
-    else {
-        return false;
-    };
-
-    socket.send(ClientMsg::CheckServer.as_msg()).await.unwrap();
-
-    socket.select_next_some().await.is_ok_and(|msg| {
-        if let WsMessage::Text(str) = msg {
-            return serde_json::from_str::<ServerMsg>(&str).is_ok_and(|v| v.is_success());
-        }
-
-        false
-    })
 }

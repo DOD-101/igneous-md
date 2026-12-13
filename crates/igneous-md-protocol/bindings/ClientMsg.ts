@@ -11,8 +11,8 @@ index: number,
 /**
  * If the change is relative to the current css index
  */
-relative: boolean, } } | { "t": "RequestExport" } | { "t": "Redirect", "c": { 
+relative: boolean, } } | { "t": "Redirect", "c": { 
 /**
  * Where the redirect is headed
  */
-path: string, } } | { "t": "RedirectDefault" } | { "t": "CheckServer" };
+path: string, } } | { "t": "RedirectDefault" };

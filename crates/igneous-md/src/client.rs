@@ -1,7 +1,7 @@
 //! Module containing the [Client] struct.
 //!
 //! For more information see [Client]
-use crate::{handshake::WsQueryParams, paths};
+use crate::handshake::WsQueryParams;
 use futures_util::{SinkExt as _, StreamExt as _, stream::SplitSink};
 use igneous_md_protocol::{AsMsg as _, ClientMsg, ServerMsg};
 use kuchikiki::traits::*;
@@ -190,9 +190,6 @@ impl Client {
                     css: self.current_css().unwrap_or_default(),
                 }
             }
-            ClientMsg::RequestExport => ServerMsg::Export {
-                path: paths::export_path(&self.config.config_dir),
-            },
             ClientMsg::Redirect { path } => {
                 self.set_md_path(path);
 
@@ -209,7 +206,6 @@ impl Client {
                     Err(e) => ServerMsg::Error { msg: e.to_string() },
                 }
             }
-            ClientMsg::CheckServer => ServerMsg::Success,
         }
     }
 

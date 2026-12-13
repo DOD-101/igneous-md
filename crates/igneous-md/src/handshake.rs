@@ -48,12 +48,13 @@ pub enum HandshakeError {
 }
 
 impl HandshakeError {
-    /// Returns true if the error was caused by the client not wanting to upgrade to ws
+    /// Returns true if the client did not complete a ws upgrade, either because it never intended
+    /// to (e.g. a health check) or because it disconnected during the handshake.
     pub fn no_upgrade(&self) -> bool {
         matches!(
             self,
             HandshakeError::Protocol(WsError::Protocol(
-                ProtocolError::MissingConnectionUpgradeHeader
+                ProtocolError::MissingConnectionUpgradeHeader | ProtocolError::HandshakeIncomplete
             ))
         )
     }

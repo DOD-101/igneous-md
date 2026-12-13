@@ -29,12 +29,10 @@ pub enum Error {
     /// Failed to read the config files from disk
     #[error("Failed to read the config files from disk")]
     ConfigFromDiskFailed(#[source] io::Error),
-    /// The viewer signaled that it failed to export the markdown to pdf
-    #[error("Failed to export markdown to pdf")]
-    ExportFailed,
-    /// The viewer did not signal a result within [crate::EXPORT_TIMEOUT]
-    #[error("Timed out waiting for the viewer to finish exporting")]
-    ExportTimeout,
+    #[error("Failed to watch the config dir")]
+    ConfigWatchFailed(#[source] notify::Error),
+    #[error("Failed to bind to the local tcp address.")]
+    ServerBindFailed(#[source] io::Error),
     /// The `curl` command was not found in path
     #[error(
         "`curl` was not found on your PATH.\n\
@@ -58,9 +56,6 @@ pub enum Error {
     /// The output of the curl wasn't a valid utf-8 string
     #[error("The output of the curl command for the url `{0} was invalid:\n{1}")]
     CurlOutputInvalid(String, std::string::FromUtf8Error),
-    /// Failed to register the ctrl_c signal
-    #[error("Failed to register the ctrl_c signal to wait for exit")]
-    SignalFailed(#[source] io::Error),
 }
 
 pub struct AppResult(pub Result<(), Error>);

@@ -31,12 +31,6 @@ pub enum ServerMsg {
         /// Html content
         html: String,
     },
-    /// Request the client export the current html to the specified path
-    Export {
-        /// The path to export to
-        #[cfg_attr(feature = "export", ts(type = "string"))]
-        path: PathBuf,
-    },
     /// Server is shutting down
     Exit {
         /// If the exit is due to an error
@@ -83,8 +77,6 @@ pub enum ClientMsg {
         /// If the change is relative to the current css index
         relative: bool,
     },
-    /// Client requests the server send [ServerMsg::Export]
-    RequestExport,
     /// Request for the server to change the md file being viewed
     Redirect {
         /// Where the redirect is headed
@@ -93,8 +85,6 @@ pub enum ClientMsg {
     },
     /// Request for the server to change the md file being viewed back to the default
     RedirectDefault,
-    /// Check that the server is running and responding to requests
-    CheckServer,
 }
 
 impl AsMsg for ClientMsg {

@@ -11,14 +11,10 @@ repository.workspace = true
 authors.workspace = true
 
 [features]
-default = ["viewer"]
-# TODO: We might remove this feat and just spawn it using a command
-viewer = ["dep:igneous-md-viewer"]
+default = []
 
 [dependencies]
 igneous-md-protocol = { workspace = true }
-igneous-md-viewer = { workspace = true, optional = true }
-chrono = { version = "0.4.38", features = ["clock"] }
 clap.workspace = true
 clap_complete.workspace = true
 itertools = "0.13.0"
@@ -31,15 +27,14 @@ serde = { version = "1.0.208", features = ["derive"] }
 serde_json = "1.0.134"
 simple_logger = "5.0.0"
 tokio = { version = "1.42.0", features = [
-    "rt",
-    "fs",
-    "net",
-    "macros",
-    "process",
-    "sync",
-    "time",
-    "signal",
-    "rt-multi-thread",
+  "rt",
+  "fs",
+  "net",
+  "macros",
+  "process",
+  "sync",
+  "time",
+  "rt-multi-thread",
 ], default-features = false }
 notify = "8.0.0"
 markup5ever = "0.11.0"
