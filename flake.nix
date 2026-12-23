@@ -221,6 +221,7 @@
               [
                 cargo
                 rustc
+                rustfmt
                 prek
                 curl
 

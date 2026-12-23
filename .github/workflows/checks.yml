@@ -1,5 +1,5 @@
 ---
-name: Rust checks
+name: Checks
 
 "on":
   push:
@@ -10,37 +10,21 @@ name: Rust checks
 
 env:
   CARGO_TERM_COLOR: always
+  # WebKit's bubblewrap sandbox cannot create user namespaces on GitHub's
+  # Ubuntu runners. Safe to disable for the test suite only.
+  WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
 
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-        rust: [stable]
-
+  checks:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Cache
-        uses: actions/cache@v5
-        with:
-          # A list of files, directories, and
-          # wildcard patterns to cache and restore
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
 
-      - name: Install dependencies for ubuntu
-        if: matrix.os == 'ubuntu-latest'
+      - name: Run pre-commit hooks
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkitgtk-6.0-dev esbuild
-
-      - uses: j178/prek-action@v1
+          nix develop \
+          --command prek run --all-files --show-diff-on-failure --color=always
