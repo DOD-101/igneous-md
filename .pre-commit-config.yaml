@@ -44,6 +44,11 @@ repos:
         language: system
         pass_filenames: false
         files: "^Cargo.toml|\\.rs$"
+      - id: e2e test
+        name: End 2 End Test
+        entry: test-e2e
+        language: system
+        pass_filenames: false
       - id: ts-bindings
         name: TS-bindings
         entry: ./ts-bindings.sh

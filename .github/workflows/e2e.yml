@@ -1,0 +1,21 @@
+name: E2E
+
+"on":
+  push:
+    branches: ["master"]
+  pull_request:
+    branches: ["master"]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    env:
+      # WebKit's bubblewrap sandbox cannot create user namespaces on GitHub's
+      # Ubuntu runners. Safe to disable for the test suite only.
+      WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/install-nix-action@v31
+      - name: Run end-to-end tests
+        run: nix develop --command test-e2e

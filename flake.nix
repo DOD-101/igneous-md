@@ -207,22 +207,77 @@
           default = workspacePackages.igneous-md;
         };
 
-        devShells.default = pkgs.mkShell {
-          inputsFrom = [ self.checks.${system}.workspace-clippy ];
-          packages = with pkgs; [
-            cargo
-            rustc
-            prek
-            curl
+        devShells = {
+          default = pkgs.mkShell {
+            inputsFrom = [ self.checks.${system}.workspace-clippy ];
+            packages =
+              let
+                python = pkgs.python314.withPackages (ps: [
+                  ps.pytest
+                  ps.websockets
+                ]);
+              in
+              with pkgs;
+              [
+                cargo
+                rustc
+                prek
+                curl
 
-            typos-lsp
-            typescript-language-server
-            typescript
-          ];
+                typos-lsp
+                typescript-language-server
+                typescript
 
-          shellHook = ''
-            prek install
-          '';
+                python
+
+                (writeShellApplication {
+                  name = "test-e2e";
+                  runtimeInputs = [
+                    python
+                    cargo
+                    rustc
+                    curl
+                    coreutils
+                    poppler-utils
+                    xauth
+                    xvfb-run
+                  ];
+                  text = ''
+                    cd "$(git rev-parse --show-toplevel)"
+                    echo "---Building-Workspace---"
+                    cargo build --workspace
+                    echo "---Running-Tests---"
+                    export GDK_BACKEND=x11
+                    export GSK_RENDERER=cairo
+                    export LIBGL_ALWAYS_SOFTWARE=1
+                    export WEBKIT_DISABLE_COMPOSITING_MODE=1
+                    export WEBKIT_DISABLE_DMABUF_RENDERER=1
+                    # GTK/WebKit portals try to reach a desktop session and spam
+                    # the output; the tests do not need D-Bus.
+                    export DBUS_SESSION_BUS_ADDRESS=disabled:
+                    runtime_dir="$(mktemp -d)"
+                    export XDG_RUNTIME_DIR="$runtime_dir"
+                    chmod 700 "$XDG_RUNTIME_DIR"
+                    trap 'rm -rf "$XDG_RUNTIME_DIR"' EXIT
+                    xvfb-run -a -s "-screen 0 1280x1024x24" \
+                      pytest e2e/ -v --durations=10 "$@"
+                  '';
+                  meta = {
+                    description = "Run the workspace end 2 end tests";
+                  };
+                })
+              ];
+
+            shellHook = ''
+              prek install
+            '';
+          };
+          test = pkgs.mkShell {
+            packages = with workspacePackages; [
+              igneous-md
+              igneous-md-viewer
+            ];
+          };
         };
       }
     );

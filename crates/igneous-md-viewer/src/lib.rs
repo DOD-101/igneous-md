@@ -60,10 +60,13 @@ impl<'a> Viewer<'a> {
 
     /// Build the actual GTK UI
     fn build_ui(addr: &str, export: bool, app: &Application) {
+        let visible = !(export
+            || std::env::var("IGNEOUS_HEADLESS")
+                .is_ok_and(|v| !v.is_empty() && !(v == "0" || v == "false")));
         let window = ApplicationWindow::builder()
             .application(app)
             .title("igneous-md viewer")
-            .visible(!export)
+            .visible(visible)
             .build();
 
         let context = WebContext::new();
@@ -97,7 +100,7 @@ impl<'a> Viewer<'a> {
         let view = WebView::builder()
             .web_context(&context)
             .user_content_manager(&content)
-            .visible(!export)
+            .visible(visible)
             .settings(
                 &Settings::builder()
                     .print_backgrounds(true)
@@ -120,9 +123,13 @@ impl<'a> Viewer<'a> {
 
         window.set_child(Some(&view));
 
-        if export {
+        if !visible {
             gtk4::prelude::WidgetExt::realize(&window);
+        } else {
+            window.present();
+        }
 
+        if export {
             // The frontend only starts the export once it has content. Quit here if that never
             // happens (missing md file, dead server) instead of hanging an invisible process.
             let app = app.clone();
@@ -130,8 +137,6 @@ impl<'a> Viewer<'a> {
                 eprintln!("PDF export timed out after {EXPORT_TIMEOUT_SECS}s");
                 app.quit();
             });
-        } else {
-            window.present();
         }
 
         view.load_html(HTML, Some(addr));

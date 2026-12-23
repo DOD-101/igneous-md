@@ -1,0 +1,9 @@
+[project]
+name = "e2e"
+version = "0.0.0"
+description = "End2End test for igneous-md"
+requires-python = ">=3.14"
+dependencies = ["pytest>=9.2.0", "websockets>=15"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
