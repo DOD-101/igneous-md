@@ -127,6 +127,7 @@ impl<'a> Viewer<'a> {
             gtk4::prelude::WidgetExt::realize(&window);
         } else {
             window.present();
+            view.grab_focus();
         }
 
         if export {
