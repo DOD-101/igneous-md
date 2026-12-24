@@ -47,6 +47,7 @@ def pdf_pages(path: Path) -> int:
 
 def write_png(path: Path, width: int = 64, height: int = 64) -> None:
     """Write a small solid-color PNG to `path`."""
+
     def chunk(kind: bytes, data: bytes) -> bytes:
         payload = kind + data
         return (
@@ -65,7 +66,9 @@ def write_png(path: Path, width: int = 64, height: int = 64) -> None:
     _ = path.write_bytes(png)
 
 
-def test_convert_empty_markdown(server: Server, viewer_binary: str, tmp_path: Path) -> None:
+def test_convert_empty_markdown(
+    server: Server, viewer_binary: str, tmp_path: Path
+) -> None:
     """An empty document still exports a valid PDF."""
     write(server.doc, "")
     out = tmp_path / "empty.pdf"
@@ -91,9 +94,7 @@ def test_convert_multipage_and_rich_content(
         "| COL1 | COL2 |\n|---|---|\n| CELLONE | CELLTWO |\n\n"
         "> [!NOTE]\n> ALERTTEXT\n\n"
         "```rust\nfn main() { CODEWORD }\n```\n\n"
-        "Inline $x^2$ math.\n\n"
-        + paragraphs
-        + "\n",
+        "Inline $x^2$ math.\n\n" + paragraphs + "\n",
     )
     out = tmp_path / "rich.pdf"
 
@@ -145,9 +146,7 @@ def test_convert_special_character_path(
     write(doc, "# Special path\n")
     out = tmp_path / "special.pdf"
 
-    result = run(
-        viewer_binary, doc, "-p", str(server.port), "-o", out, timeout=60
-    )
+    result = run(viewer_binary, doc, "-p", str(server.port), "-o", out, timeout=60)
 
     assert result.returncode == 0, result.stderr
     assert "Special path" in pdf_text(out)
@@ -186,9 +185,7 @@ def test_convert_with_zero_css(
     server = start_server(server_binary, config, doc, tmp_path / "port")
     out = tmp_path / "nocss.pdf"
     try:
-        result = run(
-            viewer_binary, doc, "-p", str(server.port), "-o", out, timeout=60
-        )
+        result = run(viewer_binary, doc, "-p", str(server.port), "-o", out, timeout=60)
     finally:
         stop_process(server.proc)
 

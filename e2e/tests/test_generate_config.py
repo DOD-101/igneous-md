@@ -119,9 +119,7 @@ def test_generate_config_fetches_expected_urls(
         assert url in called
 
 
-def test_generate_config_curl_failure(
-    server_binary: str, tmp_path: Path
-) -> None:
+def test_generate_config_curl_failure(server_binary: str, tmp_path: Path) -> None:
     """A failing curl reports the URL and curl's stderr."""
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -146,9 +144,7 @@ def test_generate_config_curl_failure(
     assert "404" in result.stderr
 
 
-def test_generate_config_invalid_utf8(
-    server_binary: str, tmp_path: Path
-) -> None:
+def test_generate_config_invalid_utf8(server_binary: str, tmp_path: Path) -> None:
     """Invalid UTF-8 output from curl is reported."""
     bindir = tmp_path / "bin"
     bindir.mkdir()

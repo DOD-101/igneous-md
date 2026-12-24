@@ -230,6 +230,7 @@
                 typescript
 
                 python
+                black
 
                 (writeShellApplication {
                   name = "test-e2e";

@@ -125,7 +125,9 @@ def _wait_port(port_file: Path, proc: subprocess.Popen[bytes], output: Output) -
             return True
         return False
 
-    _wait_for(port_written, lambda: f"viewer did not write a port file:\n{_tail(output)}")
+    _wait_for(
+        port_written, lambda: f"viewer did not write a port file:\n{_tail(output)}"
+    )
     assert port is not None
     return port
 
@@ -303,9 +305,7 @@ def test_single_viewer_stops_server_and_removes_port_file(
             timeout=2,
         )
         with pytest.raises(ConnectionRefusedError):
-            with socket.create_connection(
-                ("127.0.0.1", port), timeout=2
-            ):
+            with socket.create_connection(("127.0.0.1", port), timeout=2):
                 pass
     finally:
         _cleanup_viewer(viewer, server_pid)
@@ -344,6 +344,7 @@ def test_stale_port_file_spawns_new_server(
     viewer = _start_viewer(viewer_binary, tmp_path, port_file)
     server_pid: int | None = None
     try:
+
         def new_port_written() -> bool:
             nonlocal server_pid
             if viewer.proc.poll() is not None:
@@ -368,9 +369,7 @@ def test_stale_port_file_spawns_new_server(
         _cleanup_viewer(viewer, server_pid)
 
 
-def test_viewer_update_rate_reaches_server(
-    viewer_binary: str, tmp_path: Path
-) -> None:
+def test_viewer_update_rate_reaches_server(viewer_binary: str, tmp_path: Path) -> None:
     """`-u/--update-rate` is passed to the server WebSocket query."""
     _prepare_work(tmp_path)
     write(tmp_path / "doc.md", "# Hello\n")
@@ -410,9 +409,7 @@ def test_two_viewers_with_different_documents(
         server_pid = _server_pid(first.proc.pid)
         assert server_pid is not None
 
-        second = _start_viewer(
-            viewer_binary, tmp_path, port_file, doc="other.md"
-        )
+        second = _start_viewer(viewer_binary, tmp_path, port_file, doc="other.md")
         _wait_for(
             lambda: _html_updates(first.output) >= 2,
             lambda: f"second viewer did not connect:\n{_tail(second.output)}",

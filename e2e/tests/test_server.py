@@ -201,7 +201,9 @@ def _custom_server(
     return server, str(doc)
 
 
-def test_change_css_wraps_and_handles_relative(server_binary: str, tmp_path: Path) -> None:
+def test_change_css_wraps_and_handles_relative(
+    server_binary: str, tmp_path: Path
+) -> None:
     """`ChangeCss` supports relative navigation and wraps around both ends."""
     server, _ = _custom_server(
         server_binary,
@@ -216,16 +218,22 @@ def test_change_css_wraps_and_handles_relative(server_binary: str, tmp_path: Pat
         with connect(server) as ws:
             _ = recv(ws)  # initial HtmlUpdate
 
-            ws.send(json.dumps({"t": "ChangeCss", "c": {"index": -1, "relative": True}}))
+            ws.send(
+                json.dumps({"t": "ChangeCss", "c": {"index": -1, "relative": True}})
+            )
             assert "#abcdef" in recv(ws)["c"]["css"]
 
             ws.send(json.dumps({"t": "ChangeCss", "c": {"index": 1, "relative": True}}))
             assert "#123456" in recv(ws)["c"]["css"]
 
-            ws.send(json.dumps({"t": "ChangeCss", "c": {"index": -1, "relative": True}}))
+            ws.send(
+                json.dumps({"t": "ChangeCss", "c": {"index": -1, "relative": True}})
+            )
             assert "#abcdef" in recv(ws)["c"]["css"]
 
-            ws.send(json.dumps({"t": "ChangeCss", "c": {"index": 3, "relative": False}}))
+            ws.send(
+                json.dumps({"t": "ChangeCss", "c": {"index": 3, "relative": False}})
+            )
             assert "#123456" in recv(ws)["c"]["css"]
     finally:
         stop_process(server.proc)
@@ -264,12 +272,16 @@ def test_css_ordering_bundling_and_filtering(
         with connect(server) as ws:
             _ = recv(ws)  # initial HtmlUpdate
 
-            ws.send(json.dumps({"t": "ChangeCss", "c": {"index": 0, "relative": False}}))
+            ws.send(
+                json.dumps({"t": "ChangeCss", "c": {"index": 0, "relative": False}})
+            )
             first = recv(ws)["c"]["css"]
             assert "#123456" in first
             assert "#abcdef" not in first
 
-            ws.send(json.dumps({"t": "ChangeCss", "c": {"index": 1, "relative": False}}))
+            ws.send(
+                json.dumps({"t": "ChangeCss", "c": {"index": 1, "relative": False}})
+            )
             second = recv(ws)["c"]["css"]
             assert "#123456" in second
             assert "#654321" in second
@@ -339,7 +351,9 @@ def test_clients_have_independent_redirects_and_updates(server: Server) -> None:
         assert "Other changed" in msg["c"]["html"]
 
 
-def _recv_matching(ws: ClientConnection, predicate, timeout: float = 5) -> dict[str, Any]:
+def _recv_matching(
+    ws: ClientConnection, predicate, timeout: float = 5
+) -> dict[str, Any]:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         msg = recv(ws, timeout=max(0.05, deadline - time.monotonic()))
@@ -433,9 +447,7 @@ def test_port_file_removed_when_last_client_exits(
         stop_process(server.proc)
 
 
-def test_explicit_port_and_port_file_flags(
-    server_binary: str, tmp_path: Path
-) -> None:
+def test_explicit_port_and_port_file_flags(server_binary: str, tmp_path: Path) -> None:
     """`--port` and `--port-file` are honored."""
     config = tmp_path / "config"
     _write_css(config, {"a.css": "body{color:#123456}"})
@@ -498,9 +510,7 @@ def test_port_and_port_file_environment_variables(
         stop_process(server.proc)
 
 
-def test_server_fails_when_port_in_use(
-    server_binary: str, tmp_path: Path
-) -> None:
+def test_server_fails_when_port_in_use(server_binary: str, tmp_path: Path) -> None:
     """Binding an already-used port exits nonzero with a bind error."""
     config = tmp_path / "config"
     _write_css(config, {"a.css": "body{color:#123456}"})
@@ -526,9 +536,7 @@ def test_server_fails_when_port_in_use(
     assert not port_file.exists()
 
 
-def test_server_overwrites_stale_port_file(
-    server_binary: str, tmp_path: Path
-) -> None:
+def test_server_overwrites_stale_port_file(server_binary: str, tmp_path: Path) -> None:
     """A pre-existing port file is replaced on startup."""
     config = tmp_path / "config"
     _write_css(config, {"a.css": "body{color:#123456}"})
@@ -537,9 +545,7 @@ def test_server_overwrites_stale_port_file(
     port_file = tmp_path / "port"
     _ = port_file.write_text("1")
 
-    server = start_server(
-        server_binary, config, doc, port_file, ignore_port_file="1"
-    )
+    server = start_server(server_binary, config, doc, port_file, ignore_port_file="1")
     try:
         assert server.port != 1
         assert port_file.read_text().strip() == str(server.port)
@@ -547,9 +553,7 @@ def test_server_overwrites_stale_port_file(
         stop_process(server.proc)
 
 
-def test_missing_css_dir_fails_cleanly(
-    server_binary: str, tmp_path: Path
-) -> None:
+def test_missing_css_dir_fails_cleanly(server_binary: str, tmp_path: Path) -> None:
     """A config directory without `css/` exits with a clear error."""
     config = tmp_path / "config"
     config.mkdir()
