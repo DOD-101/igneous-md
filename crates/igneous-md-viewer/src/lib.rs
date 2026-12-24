@@ -1,4 +1,11 @@
-use std::fmt::Display;
+use std::{
+    fmt::Display,
+    process::ExitCode,
+    sync::{
+        Arc,
+        atomic::{AtomicU8, Ordering},
+    },
+};
 
 use gtk4::{
     Application, ApplicationWindow, PAPER_NAME_A4, PageSetup, PaperSize, PrintSettings, gio, glib,
@@ -24,12 +31,18 @@ pub struct Viewer<'a> {
     ///
     /// If true the viewer will run in headless-mode (aka. not be seen by users)
     export: bool,
+    /// Raw process exit status
+    exit_code: Arc<AtomicU8>,
 }
 
 impl<'a> Viewer<'a> {
     /// Create a new [Viewer]
     pub fn new(addr: Address<'a>, export: bool) -> Self {
-        Viewer { addr, export }
+        Viewer {
+            addr,
+            export,
+            exit_code: Arc::new(AtomicU8::new(0)),
+        }
     }
 
     /// Start the viewer
@@ -38,11 +51,16 @@ impl<'a> Viewer<'a> {
 
         let addr = self.addr.to_string();
         let export = self.export;
+        let exit_code = self.exit_code.clone();
         app.connect_activate(move |app| {
-            Self::build_ui(&addr, export, app);
+            Self::build_ui(&addr, export, app, exit_code.clone());
         });
 
         app.run_with_args::<&str>(&[]);
+    }
+
+    pub fn exit_code(&self) -> ExitCode {
+        ExitCode::from(self.exit_code.load(Ordering::Relaxed))
     }
 
     /// Unique GTK application id derived from the viewer's address.
@@ -59,7 +77,7 @@ impl<'a> Viewer<'a> {
     }
 
     /// Build the actual GTK UI
-    fn build_ui(addr: &str, export: bool, app: &Application) {
+    fn build_ui(addr: &str, export: bool, app: &Application, exit_code: Arc<AtomicU8>) {
         let visible = !(export
             || std::env::var("IGNEOUS_HEADLESS")
                 .is_ok_and(|v| !v.is_empty() && !(v == "0" || v == "false")));
@@ -118,6 +136,7 @@ impl<'a> Viewer<'a> {
                 &web_view_clone,
                 &value.to_string(),
                 export,
+                exit_code.clone(),
             );
         });
 
@@ -144,9 +163,16 @@ impl<'a> Viewer<'a> {
     }
 
     /// Export current webview content (the markdown) to pdf
-    fn export(app: Application, web_view: &WebView, path: &str, exit: bool) {
+    fn export(
+        app: Application,
+        web_view: &WebView,
+        path: &str,
+        exit: bool,
+        exit_code: Arc<AtomicU8>,
+    ) {
         let Ok(uri) = glib::filename_to_uri(path, None) else {
             eprintln!("PDF export failed: {path} is not a valid absolute path");
+            exit_code.store(255, Ordering::Relaxed);
             if exit {
                 app.quit();
             }
@@ -174,16 +200,23 @@ impl<'a> Viewer<'a> {
             .build();
 
         let app_clone = app.clone();
-        let path_clone = path.to_owned();
-        print_op.connect_finished(move |_| {
-            println!("PDF exported successfully to {}!", path_clone);
+        let ec_failed = exit_code.clone();
+        print_op.connect_failed(move |_, error| {
+            eprintln!("ERROR: PDF export failed: {error}");
+            ec_failed.store(255, Ordering::Relaxed);
             if exit {
                 app_clone.quit();
             }
         });
 
-        print_op.connect_failed(move |_, error| {
-            eprintln!("PDF export failed: {error}");
+        let path_clone = path.to_owned();
+        print_op.connect_finished(move |_| {
+            // GTK emits `finished` on both success and failure, so only print success
+            // if the failure signal never ran.
+            if exit_code.load(Ordering::Relaxed) == 0 {
+                println!("PDF exported successfully to {}!", path_clone);
+            }
+
             if exit {
                 app.quit();
             }

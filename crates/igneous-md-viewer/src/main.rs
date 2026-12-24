@@ -8,7 +8,7 @@ use std::{
     fs,
     net::{SocketAddr, TcpStream},
     path::PathBuf,
-    process::Command,
+    process::{Command, ExitCode},
     thread::sleep,
     time::Duration,
 };
@@ -16,7 +16,7 @@ use std::{
 use clap::{CommandFactory, Parser};
 use igneous_md_viewer::{Address, Viewer};
 
-fn main() {
+fn main() -> ExitCode {
     let cli = Cli::parse();
 
     if let Some(shell) = cli.completions {
@@ -26,7 +26,7 @@ fn main() {
             Cli::command().get_name(),
             &mut std::io::stdout(),
         );
-        return;
+        return ExitCode::SUCCESS;
     }
 
     let path = cli
@@ -39,7 +39,7 @@ fn main() {
             Ok(port) => port,
             Err(_) => match spawn_server() {
                 Ok(port) => port,
-                Err(()) => return,
+                Err(()) => return ExitCode::SUCCESS,
             },
         },
     };
@@ -64,6 +64,8 @@ fn main() {
     let viewer = Viewer::new(addr, out.is_some());
 
     viewer.start();
+
+    viewer.exit_code()
 }
 
 const PORT_VAR: &str = "IGNEOUS_PORT";

@@ -197,7 +197,6 @@ def test_convert_with_zero_css(
     assert "No CSS" in pdf_text(out)
 
 
-@pytest.mark.xfail(strict=True, reason="export failure currently exits 0")
 def test_convert_invalid_output_path_fails(
     server: Server, viewer_binary: str, tmp_path: Path
 ) -> None:
