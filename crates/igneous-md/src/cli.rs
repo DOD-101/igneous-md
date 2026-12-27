@@ -47,6 +47,8 @@ pub enum Action {
         /// File to write the port the server is running on into
         #[arg(long, default_value = "/tmp/igneous-md", env = "IGNEOUS_PORT_FILE")]
         port_file: PathBuf,
+        #[arg(short, long)]
+        exit_after_last_client: bool,
     },
     /// Generate shell completions
     Completions {

@@ -44,13 +44,19 @@ async fn run() -> Result<(), Error> {
         .expect("Failed to init Logger.");
 
     match cli.command {
-        Action::Serve { port, port_file } => {
+        Action::Serve {
+            port,
+            port_file,
+            exit_after_last_client,
+        } => {
             // TODO: on a fresh install the css dir does not exist, so this fails and the viewer
             // only reports that the server exited. Create the dir or prompt to generate it.
             let config =
                 Config::new_from_disk(cli.config.clone()).map_err(Error::ConfigFromDiskFailed)?;
 
-            let (handle, port) = server::Server::new(config).start(port).await?;
+            let (handle, port) = server::Server::new(config, exit_after_last_client)
+                .start(port)
+                .await?;
 
             paths::attempt_write_port_file(port, &port_file);
 

@@ -129,22 +129,39 @@ def test_missing_md_path_rejected(server: Server) -> None:
     assert error.value.response.status_code == 400
 
 
-def test_server_exits_after_last_client(server: Server) -> None:
-    """A server exists after the last client disconnects"""
-
-    # should not cause an exception
-    with socket.create_connection(("127.0.0.1", server.port), timeout=2):
-        pass
-
-    with connect(server) as ws:
-        msg = recv(ws)
-        assert msg["t"] == "HtmlUpdate"
-
-    with pytest.raises(ConnectionRefusedError) as error:
+@pytest.mark.parametrize("exit_after_last_client", [True, False])
+def test_server_exit_after_last_client(
+    server_binary: str, tmp_path: Path, exit_after_last_client: bool
+) -> None:
+    """The server exits after the last client only when the flag is set."""
+    serve_args = ["--port", "0"]
+    if exit_after_last_client:
+        serve_args.append("--exit-after-last-client")
+    server, _ = _custom_server(
+        server_binary, tmp_path, {"a.css": "body{color:#123456}"}, serve_args=serve_args
+    )
+    try:
+        # A non-WebSocket connection does not count as a client.
         with socket.create_connection(("127.0.0.1", server.port), timeout=2):
             pass
 
-    assert error
+        with connect(server) as ws:
+            msg = recv(ws)
+            assert msg["t"] == "HtmlUpdate"
+
+        if exit_after_last_client:
+            _ = server.proc.wait(timeout=5)
+            assert server.proc.returncode == 0
+            with pytest.raises(ConnectionRefusedError):
+                with socket.create_connection(("127.0.0.1", server.port), timeout=2):
+                    pass
+        else:
+            time.sleep(0.2)
+            assert server.proc.poll() is None
+            with socket.create_connection(("127.0.0.1", server.port), timeout=2):
+                pass
+    finally:
+        stop_process(server.proc)
 
 
 def test_missing_query_rejected(server: Server) -> None:
@@ -191,13 +208,19 @@ def _write_css(config: Path, files: dict[str, str]) -> None:
 
 
 def _custom_server(
-    server_binary: str, tmp_path: Path, css: dict[str, str], doc_text: str = "# Hello\n"
+    server_binary: str,
+    tmp_path: Path,
+    css: dict[str, str],
+    doc_text: str = "# Hello\n",
+    serve_args: list[str] | None = None,
 ) -> tuple[Server, str]:
     config = tmp_path / "config"
     _write_css(config, css)
     doc = tmp_path / "doc.md"
     write(doc, doc_text)
-    server = start_server(server_binary, config, doc, tmp_path / "port")
+    server = start_server(
+        server_binary, config, doc, tmp_path / "port", serve_args=serve_args
+    )
     return server, str(doc)
 
 
@@ -453,7 +476,10 @@ def test_port_file_removed_when_last_client_exits(
 ) -> None:
     """The server exits and removes its port file after the last client disconnects."""
     server, _ = _custom_server(
-        server_binary, tmp_path, {"a.css": "body{color:#123456}"}
+        server_binary,
+        tmp_path,
+        {"a.css": "body{color:#123456}"},
+        serve_args=["--port", "0", "--exit-after-last-client"],
     )
     try:
         with connect(server) as ws:

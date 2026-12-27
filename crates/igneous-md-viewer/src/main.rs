@@ -78,7 +78,7 @@ fn spawn_server() -> Result<u16, ()> {
     // with no clients. Coordinate the spawn (e.g. lock the port file).
     let _ = fs::remove_file(port_file());
 
-    let mut child = match Command::new(&bin).arg("serve").spawn() {
+    let mut child = match Command::new(&bin).args(["serve", "-e"]).spawn() {
         Ok(child) => child,
         Err(e) => {
             eprintln!("ERROR: Failed to start {}: {e}", bin.display());
@@ -93,7 +93,6 @@ fn spawn_server() -> Result<u16, ()> {
         }
 
         if let Ok(port) = read_port() {
-            // Dropping the `Child` does not stop the server; it exits with its last client.
             return Ok(port);
         }
 

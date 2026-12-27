@@ -35,15 +35,18 @@ pub struct Server {
     clients: Arc<RwLock<HashMap<u16, ClientHandle>>>,
     /// JoinSet for tasks for clients
     client_tasks: JoinSet<u16>,
+    /// Exit after the last client disconnects
+    exit_after_last_client: bool,
 }
 
 impl Server {
     /// Creates a new [`Server`].
-    pub fn new(config: Config) -> Self {
+    pub fn new(config: Config, exit_after_last_client: bool) -> Self {
         Self {
             config: Arc::from(RwLock::from(config)),
             clients: Arc::from(RwLock::from(HashMap::with_capacity(1))),
             client_tasks: JoinSet::default(),
+            exit_after_last_client,
         }
     }
 
@@ -79,9 +82,8 @@ impl Server {
                                         => {
                         self.handle_client_exit(exited_res).await;
 
-                        // TODO: this also ends a server the user started with `serve` on a page
-                        // reload or reconnect. Only exit when the server was started by a viewer.
-                        if self.clients.read().await.is_empty() {
+                        if self.clients.read().await.is_empty() && self.exit_after_last_client {
+                            log::info!("No more clients connected. Shutting down.");
                             break;
                         }
                     },
