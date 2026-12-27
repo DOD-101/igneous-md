@@ -47,9 +47,8 @@ async fn run() -> Result<(), Error> {
         Action::Serve { port, port_file } => {
             // TODO: on a fresh install the css dir does not exist, so this fails and the viewer
             // only reports that the server exited. Create the dir or prompt to generate it.
-            let config = Config::new_from_disk(cli.config.clone())
-                .map_err(Error::ConfigFromDiskFailed)?
-                .into();
+            let config =
+                Config::new_from_disk(cli.config.clone()).map_err(Error::ConfigFromDiskFailed)?;
 
             let (handle, port) = server::Server::new(config).start(port).await?;
 

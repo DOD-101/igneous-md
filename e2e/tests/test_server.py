@@ -378,6 +378,28 @@ def test_config_reload_sent_to_all_clients(server: Server) -> None:
             assert "#13579b" in msg["c"]["css"]
 
 
+def test_config_reload_visible_to_new_client(server: Server) -> None:
+    """A client connecting after a config reload receives the new stylesheet."""
+    new_css = "body{color:#13579b}"
+    with connect(server) as first:
+        _ = recv(first)
+        _ = (server.config / "css" / "_a.css").write_text(new_css)
+        _ = _recv_matching(
+            first,
+            lambda m: m["t"] == "CssUpdate" and "#13579b" in m["c"]["css"],
+        )
+
+        with connect(server) as second:
+            _ = recv(second)
+            second.send(
+                json.dumps({"t": "ChangeCss", "c": {"index": 0, "relative": False}})
+            )
+            msg = recv(second)
+
+    assert msg["t"] == "CssUpdate"
+    assert "#13579b" in msg["c"]["css"]
+
+
 @pytest.mark.xfail(strict=True, reason="removing all CSS sends no CssUpdate")
 def test_removing_css_file_pushes_empty_update(
     server_binary: str, tmp_path: Path

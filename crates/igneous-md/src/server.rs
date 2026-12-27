@@ -15,7 +15,7 @@ use std::{
 use tokio::{
     net::{TcpListener, TcpStream},
     spawn,
-    sync::mpsc,
+    sync::RwLock,
     task::{JoinError, JoinHandle, JoinSet},
 };
 
@@ -29,29 +29,20 @@ use crate::{
 /// Server facilitating communication to the clients
 #[derive(Debug)]
 pub struct Server {
-    /// Sender for messages to the server
-    input_tx: mpsc::UnboundedSender<ServerInputMsg>,
-    /// Receiver for messages to the server
-    input_rx: mpsc::UnboundedReceiver<ServerInputMsg>,
-
     /// Shared config for the application
-    config: Arc<Config>,
+    config: Arc<RwLock<Config>>,
     /// ClientHandles and their associated ids
-    clients: HashMap<u16, ClientHandle>,
+    clients: Arc<RwLock<HashMap<u16, ClientHandle>>>,
     /// JoinSet for tasks for clients
     client_tasks: JoinSet<u16>,
 }
 
 impl Server {
     /// Creates a new [`Server`].
-    pub fn new(config: Arc<Config>) -> Self {
-        let (input_tx, input_rx) = mpsc::unbounded_channel();
-
+    pub fn new(config: Config) -> Self {
         Self {
-            input_tx,
-            input_rx,
-            config,
-            clients: HashMap::with_capacity(1),
+            config: Arc::from(RwLock::from(config)),
+            clients: Arc::from(RwLock::from(HashMap::with_capacity(1))),
             client_tasks: JoinSet::default(),
         }
     }
@@ -73,7 +64,7 @@ impl Server {
         log::info!("Started igneous-md server on port {bound_port}");
 
         let watcher = self
-            .watch_config(&self.config.config_dir)
+            .watch_config(&self.config.read().await.config_dir)
             .map_err(Error::ConfigWatchFailed)?;
 
         let mut client_id = 0;
@@ -84,14 +75,13 @@ impl Server {
             loop {
                 tokio::select! {
                     Ok(accept_result) = listener.accept() => self.handle_accept(&mut client_id, accept_result.0).await,
-                    Some(input_msg) = self.input_rx.recv() => self.handle_input(input_msg),
                     Some(exited_res) = self.client_tasks.join_next(), if !self.client_tasks.is_empty()
                                         => {
-                        self.handle_client_exit(exited_res);
+                        self.handle_client_exit(exited_res).await;
 
                         // TODO: this also ends a server the user started with `serve` on a page
                         // reload or reconnect. Only exit when the server was started by a viewer.
-                        if self.clients.is_empty() {
+                        if self.clients.read().await.is_empty() {
                             break;
                         }
                     },
@@ -107,7 +97,7 @@ impl Server {
         // we could make this truly async if the need arises
         match tokio::time::timeout(
             Duration::from_secs(1),
-            self.spawn_client(stream, Arc::clone(&self.config), *client_id),
+            self.spawn_client(stream, *client_id),
         )
         .await
         {
@@ -131,43 +121,22 @@ impl Server {
     }
 
     /// Spawns a new client on a new Websocket connection
-    async fn spawn_client(
-        &mut self,
-        tcp: TcpStream,
-        config: Arc<Config>,
-        id: u16,
-    ) -> Result<(), HandshakeError> {
+    async fn spawn_client(&mut self, tcp: TcpStream, id: u16) -> Result<(), HandshakeError> {
         let (ws_stream, params) = perform_handshake(tcp).await?;
 
-        let (client, client_handle) =
-            Client::new(id, PathBuf::from(&params.md_path), Arc::clone(&config));
+        // hold the lock across the insert to prevent data-races with config updates
+        let mut clients = self.clients.write().await;
+        let config = self.config.read().await.clone().into();
+        let (client, client_handle) = Client::new(id, PathBuf::from(&params.md_path), config);
 
         self.client_tasks.spawn(client.start(ws_stream, params));
-        self.clients.insert(id, client_handle);
+        clients.insert(id, client_handle);
 
         Ok(())
     }
 
-    /// Helper method for handling input messages
-    fn handle_input(&mut self, msg: ServerInputMsg) {
-        match msg {
-            ServerInputMsg::ConfigUpdate(config) => {
-                let config = Arc::from(config);
-
-                for ch in self.clients.values_mut() {
-                    if let Err(e) = ch
-                        .input_tx
-                        .try_send(ClientInputMsg::ConfigUpdate(Arc::clone(&config)))
-                    {
-                        log::warn!("Failed to send updated config to client: {e}")
-                    }
-                }
-            }
-        }
-    }
-
     /// Helper method for dealing with clients exiting / disconnecting
-    fn handle_client_exit(&mut self, exited_res: Result<u16, JoinError>) {
+    async fn handle_client_exit(&mut self, exited_res: Result<u16, JoinError>) {
         let id = match exited_res {
             Ok(id) => id,
             Err(e) => {
@@ -178,16 +147,18 @@ impl Server {
             }
         };
 
-        self.clients.remove(&id);
+        self.clients.write().await.remove(&id);
     }
 
     /// Start watching the `config_dir`
     ///
-    /// After this will start sending events.
+    /// On detecting a config update it will update the servers config and broadcast the update to
+    /// clients.
     pub fn watch_config(&self, config_dir: &Path) -> notify::Result<INotifyWatcher> {
+        let server_config = self.config.clone();
+        let clients = self.clients.clone();
         let mut watcher = notify::recommended_watcher({
             let config_dir = config_dir.to_path_buf();
-            let sender = self.input_tx.clone();
 
             move |event: notify::Result<notify::Event>| {
                 if let Ok(event) = event
@@ -201,7 +172,17 @@ impl Server {
                             return;
                         }
                     };
-                    let _ = sender.send(ServerInputMsg::ConfigUpdate(new_config));
+                    *server_config.blocking_write() = new_config.clone();
+
+                    let config = Arc::new(new_config);
+                    for ch in clients.blocking_read().values() {
+                        if let Err(e) = ch
+                            .input_tx
+                            .try_send(ClientInputMsg::ConfigUpdate(Arc::clone(&config)))
+                        {
+                            log::warn!("Failed to send updated config to client: {e}")
+                        }
+                    }
                 }
             }
         })?;
@@ -214,12 +195,4 @@ impl Server {
 
         Ok(watcher)
     }
-}
-// TODO:  remove this and just use a RwLock
-
-/// Input messages to the server
-#[derive(Debug, Clone)]
-enum ServerInputMsg {
-    /// Config updated
-    ConfigUpdate(Config),
 }
