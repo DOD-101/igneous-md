@@ -60,9 +60,11 @@ async fn run() -> Result<(), Error> {
 
             paths::attempt_write_port_file(port, &port_file);
 
-            handle.await.unwrap();
+            tokio::select! {
+                r = tokio::signal::ctrl_c() => r.unwrap(),
+                r = handle => r.unwrap(),
+            }
 
-            // TODO: ctrl-c skips this, leaving a stale port file behind.
             paths::attempt_delete_port_file(&port_file);
 
             Ok(())

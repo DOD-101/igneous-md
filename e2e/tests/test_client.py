@@ -281,9 +281,6 @@ def _cleanup_viewer(viewer: ViewerProcess, server_pid: int | None = None) -> Non
             pass
 
 
-@pytest.mark.xfail(
-    strict=True, reason="spawned server stays alive after its last viewer exits"
-)
 def test_single_viewer_stops_server_and_removes_port_file(
     viewer_binary: str, tmp_path: Path
 ) -> None:
@@ -297,11 +294,15 @@ def test_single_viewer_stops_server_and_removes_port_file(
         port = _wait_port(port_file, viewer.proc, viewer.output)
         server_pid = _server_pid(viewer.proc.pid)
         assert server_pid is not None
+        _wait_for(
+            lambda: _html_updates(viewer.output) >= 1,
+            lambda: f"viewer did not connect:\n{_tail(viewer.output)}",
+        )
 
         _terminate(viewer.proc)
         _wait_for(
             lambda: not port_file.exists(),
-            lambda: f"port file {port_file} was not removed",
+            lambda: f"port file {port_file} was not removed \n{_tail(viewer.output)}",
             timeout=2,
         )
         with pytest.raises(ConnectionRefusedError):
