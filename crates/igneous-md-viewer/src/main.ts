@@ -35,6 +35,7 @@ function processMathCodeElements(): void {
 let lastKey = "";
 
 const styleSheet = document.getElementById("md-style") as HTMLStyleElement;
+let helpBox: HTMLDivElement | null = null;
 
 const url = new URL(window.location.href);
 const params = new URLSearchParams(url.search);
@@ -84,7 +85,7 @@ ws.onmessage = (event: MessageEvent) => {
       break;
 
     case "HtmlUpdate":
-      document.body.innerHTML = data.c.html;
+      document.querySelector(".markdown-body")!.innerHTML = data.c.html;
 
       console.log("Markdown updated");
       hljs.configure({
@@ -112,47 +113,102 @@ ws.onopen = () => {
   send({ t: "ChangeCss", c: { index: 0, relative: true } });
 };
 
-// Keyboard shortcuts
-document.addEventListener("keydown", (event: KeyboardEvent) => {
-  switch (event.key) {
-    case "c":
-      send({ t: "ChangeCss", c: { index: 1, relative: true } });
-      break;
+type KeyBind = Readonly<{
+  description: string;
+  action: () => void;
+}>;
 
-    case "C":
-      send({ t: "ChangeCss", c: { index: -1, relative: true } });
-      break;
-
-    case "r":
+const key_binds = Object.freeze({
+  c: {
+    description: "Next theme",
+    action: () => send({ t: "ChangeCss", c: { index: 1, relative: true } }),
+  },
+  C: {
+    description: "Previous theme",
+    action: () => send({ t: "ChangeCss", c: { index: -1, relative: true } }),
+  },
+  r: {
+    description: "Default page",
+    action: () => {
       send({ t: "RedirectDefault" });
       window.scrollTo(0, 0);
-      break;
-
-    case "j":
-      window.scrollBy({ top: 150, behavior: "smooth" });
-      break;
-
-    case "k":
-      window.scrollBy({ top: -150, behavior: "smooth" });
-      break;
-
-    case "g":
+    },
+  },
+  j: {
+    description: "Scroll down",
+    action: () => window.scrollBy({ top: 150, behavior: "smooth" }),
+  },
+  k: {
+    description: "Scroll up",
+    action: () => window.scrollBy({ top: -150, behavior: "smooth" }),
+  },
+  g: {
+    description: "Go to top (gg)",
+    action: () => {
       if (lastKey === "g") {
         window.scrollTo({ top: 0, behavior: "smooth" });
         lastKey = "";
       }
-      break;
-
-    case "G":
+    },
+  },
+  G: {
+    description: "Go to bottom",
+    action: () =>
       window.scrollTo({
         top: document.body.scrollHeight,
         behavior: "smooth",
-      });
-      break;
+      }),
+  },
 
-    default:
-      break;
+  "?": {
+    description: "Help",
+    action: () => {
+      const { background, color } = getComputedStyle(
+        document.querySelector(".markdown-body")!,
+      );
+      helpBox = document.createElement("div");
+
+      Object.entries(key_binds)
+        .map(([key, bind]) => {
+          const entry = document.createElement("p");
+          entry.innerHTML = `<strong>${key}</strong>: ${bind.description}`;
+          Object.assign(entry.style, {
+            margin: 0,
+          });
+          return entry;
+        })
+        .forEach((elem) => helpBox?.appendChild(elem));
+
+      Object.assign(helpBox.style, {
+        position: "fixed",
+        right: "1rem",
+        bottom: "1rem",
+        zIndex: "9999",
+        padding: "0.1rem 1rem",
+        whiteSpace: "pre",
+        fontFamily: "monospace",
+        borderRadius: "6px",
+        background,
+        color,
+      });
+
+      document.body.append(helpBox);
+    },
+  },
+}) satisfies Record<string, KeyBind>;
+
+function isKeyBind(key: string): key is keyof typeof key_binds {
+  return Object.hasOwn(key_binds, key);
+}
+
+document.addEventListener("keydown", (event: KeyboardEvent) => {
+  if (helpBox) {
+    helpBox.remove();
+    helpBox = null;
+    return;
   }
+
+  if (isKeyBind(event.key)) key_binds[event.key].action();
 
   lastKey = event.key;
 });

@@ -18,7 +18,10 @@
 </head>
 <body class="markdown-body" id="body">
 <main>
-<h1>Hello World</h1>
+<p>
+If you are seeing this the markdown viewer has failed (or is taking a long
+time) to load the markdown. This is a bug. Sorry about that.
+</p>
 </main>
 </body>
 </html>

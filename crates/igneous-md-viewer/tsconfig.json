@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2020",
+    "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
@@ -12,8 +12,5 @@
       "igneous-md-protocol/bindings/*": ["../../igneous-md-protocol/bindings/*"]
     }
   },
-  "include": [
-    "src/**/*.ts",
-    "../igneous-md-protocol/bindings/**/*.ts"
-  ]
+  "include": ["src/**/*.ts", "../igneous-md-protocol/bindings/**/*.ts"]
 }
