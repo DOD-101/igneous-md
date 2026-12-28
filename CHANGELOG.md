@@ -19,6 +19,7 @@
 
 - made GitHub-style notes in lists behave properly
 - make the viewer grab focus on launch
+- make typesetting reliable
 
 ## 0.3.0 - 2025-02-16
 

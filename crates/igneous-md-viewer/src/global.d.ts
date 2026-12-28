@@ -16,7 +16,15 @@ declare const hljs: HighlightJs;
  * two-phase lifecycle.
  */
 interface MathJax {
-  options?: { skipHtmlTags?: string[] };
+  options?: {
+    skipHtmlTags?: string[];
+    menuOptions?: {
+      settings?: {
+        speech?: boolean;
+        braille?: boolean;
+      };
+    };
+  };
   tex?: {
     inlineMath?: [string, string][];
     displayMath?: [string, string][];

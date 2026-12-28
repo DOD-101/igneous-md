@@ -28,6 +28,12 @@ let cssReady = false;
 window.MathJax = {
   options: {
     skipHtmlTags: ["script", "noscript", "style", "textarea"],
+    menuOptions: {
+      settings: {
+        speech: false,
+        braille: false,
+      },
+    },
   },
   tex: {
     inlineMath: [["$", "$"]],
@@ -35,10 +41,8 @@ window.MathJax = {
   },
   startup: {
     ready() {
-      // BUG: seems to fail on very large documents, try making this async
       MathJax.startup!.defaultReady!();
       processMathCodeElements();
-      MathJax.typeset!();
     },
   },
 };
@@ -49,14 +53,13 @@ function processMathCodeElements(): void {
     const isDisplay = el.classList.contains("math-display");
     const wrapper = document.createElement("span");
     wrapper.textContent = isDisplay
-      ? "$$" + el.textContent + "$$"
-      : "$" + el.textContent + "$";
+      ? `$$${el.textContent}$$`
+      : `$${el.textContent}$`;
     el.replaceWith(wrapper);
   });
 }
 
 // WebSocket
-
 const ws = new WebSocket(
   `ws://${window.location.host}/ws/?md_path=${encodeURIComponent(params.get("path") ?? "")}&update_rate=${params.get("update_rate")}`,
 );
@@ -67,15 +70,12 @@ function send(msg: ClientMsg): void {
 }
 
 // Message handling
-function maybeStartExport(): void {
+function maybeStartExport() {
   if (!exportPath || exportStarted || !contentReady || !cssReady) return;
 
   exportStarted = true;
 
-  // Give MathJax a chance to finish typesetting before printing
-  MathJax.typesetPromise!().then(() => {
-    window.webkit.messageHandlers.exportPDF.postMessage(exportPath!);
-  });
+  window.webkit.messageHandlers.exportPDF.postMessage(exportPath!);
 }
 
 ws.onmessage = (event: MessageEvent) => {
@@ -91,7 +91,6 @@ ws.onmessage = (event: MessageEvent) => {
     case "CssUpdate":
       styleSheet.textContent = data.c.css;
       cssReady = true;
-      maybeStartExport();
       break;
 
     case "HtmlUpdate":
@@ -104,15 +103,25 @@ ws.onmessage = (event: MessageEvent) => {
       hljs.highlightAll();
 
       processMathCodeElements();
-      MathJax.typeset!();
       contentReady = true;
-      maybeStartExport();
       break;
 
     default:
-      console.warn("Unknown message type:", (data as { t: string }).t);
-      break;
+      console.warn("Unknown message type:", data.t);
+      return;
   }
+  Promise.race([
+    new Promise((_, reject) => {
+      setTimeout(() => reject(new Error("Failed to typset after 5s.")), 5_000);
+    }),
+    MathJax.typesetPromise!()
+      .then(() => {
+        maybeStartExport();
+      })
+      .finally(() => {
+        console.log("Typesetting finished.");
+      }),
+  ]);
 };
 
 ws.onopen = () => {
