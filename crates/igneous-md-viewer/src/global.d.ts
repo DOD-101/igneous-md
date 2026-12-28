@@ -32,6 +32,7 @@ interface MathJax {
 declare let MathJax: MathJax;
 
 interface Window {
+  handle_redirect: Function;
   MathJax: MathJax;
   webkit: {
     messageHandlers: {

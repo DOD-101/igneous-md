@@ -245,8 +245,8 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("blur", () => held.clear());
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-function handle_redirect(href: string): boolean {
+window.handle_redirect = function (href: string): boolean {
   send({ t: "Redirect", c: { path: href } });
   window.scrollTo(0, 0);
   return false;
-}
+};

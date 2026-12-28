@@ -57,7 +57,7 @@ def test_alerts_links_and_images_rendered(server: Server) -> None:
     assert "markdown-alert-title" in html
     assert "This is a note" in html
     assert re.search(
-        r'<a[^>]*onclick="return handle_redirect\(&quot;\./other\.md&quot;\)"',
+        r'<a[^>]*onclick="return window.handle_redirect\(&quot;\./other\.md&quot;\)"',
         html,
     )
     assert not re.search(

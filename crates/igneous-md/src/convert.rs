@@ -144,7 +144,10 @@ fn post_process_html(html: String) -> String {
             .expect("The selector ensures the existence of an href with content.")
             .clone();
 
-        attributes.insert("onclick", format!("return handle_redirect(\"{}\")", href));
+        attributes.insert(
+            "onclick",
+            format!("return window.handle_redirect(\"{}\")", href),
+        );
     }
 
     // --- Add GitHub-style markdown alerts / highlight-notes
@@ -319,7 +322,7 @@ mod test {
         let attributes = element.attributes.borrow();
         if internal {
             let _onclick = Some(&format!(
-                "handle_redirect(\"{}\")",
+                "window.handle_redirect(\"{}\")",
                 attributes.get("href").unwrap()
             ));
 
