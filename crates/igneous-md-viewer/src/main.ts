@@ -1,6 +1,30 @@
 import type { ClientMsg } from "../../igneous-md-protocol/bindings/ClientMsg";
 import type { ServerMsg } from "../../igneous-md-protocol/bindings/ServerMsg";
 
+// Types
+type KeyBind = Readonly<{
+  description: string;
+  action: () => void;
+}>;
+type ScrollKey = "j" | "k";
+
+// State
+const SPEED = 900; // pixels per second
+let lastKey: string | null = "";
+let last: DOMHighResTimeStamp | null = null;
+const held = new Set<ScrollKey>();
+
+const styleSheet = document.getElementById("md-style") as HTMLStyleElement;
+let helpBox: HTMLDivElement | null = null;
+
+const url = new URL(window.location.href);
+const params = new URLSearchParams(url.search);
+const exportPath: string | null = params.get("export");
+
+let exportStarted = false;
+let contentReady = false;
+let cssReady = false;
+
 window.MathJax = {
   options: {
     skipHtmlTags: ["script", "noscript", "style", "textarea"],
@@ -30,20 +54,6 @@ function processMathCodeElements(): void {
     el.replaceWith(wrapper);
   });
 }
-
-// State
-let lastKey = "";
-
-const styleSheet = document.getElementById("md-style") as HTMLStyleElement;
-let helpBox: HTMLDivElement | null = null;
-
-const url = new URL(window.location.href);
-const params = new URLSearchParams(url.search);
-const exportPath: string | null = params.get("export");
-
-let exportStarted = false;
-let contentReady = false;
-let cssReady = false;
 
 // WebSocket
 
@@ -99,10 +109,6 @@ ws.onmessage = (event: MessageEvent) => {
       maybeStartExport();
       break;
 
-    // case "Exit":
-    //     window.webkit.messageHandlers.exit.postMessage("");
-    //     break;
-
     default:
       console.warn("Unknown message type:", (data as { t: string }).t);
       break;
@@ -113,12 +119,7 @@ ws.onopen = () => {
   send({ t: "ChangeCss", c: { index: 0, relative: true } });
 };
 
-type KeyBind = Readonly<{
-  description: string;
-  action: () => void;
-}>;
-
-const key_binds = Object.freeze({
+const keyBinds = Object.freeze({
   c: {
     description: "Next theme",
     action: () => send({ t: "ChangeCss", c: { index: 1, relative: true } }),
@@ -136,18 +137,18 @@ const key_binds = Object.freeze({
   },
   j: {
     description: "Scroll down",
-    action: () => window.scrollBy({ top: 150, behavior: "smooth" }),
+    action: () => startScroll("j"),
   },
   k: {
     description: "Scroll up",
-    action: () => window.scrollBy({ top: -150, behavior: "smooth" }),
+    action: () => startScroll("k"),
   },
   g: {
     description: "Go to top (gg)",
     action: () => {
       if (lastKey === "g") {
         window.scrollTo({ top: 0, behavior: "smooth" });
-        lastKey = "";
+        lastKey = null;
       }
     },
   },
@@ -168,7 +169,7 @@ const key_binds = Object.freeze({
       );
       helpBox = document.createElement("div");
 
-      Object.entries(key_binds)
+      Object.entries(keyBinds)
         .map(([key, bind]) => {
           const entry = document.createElement("p");
           entry.innerHTML = `<strong>${key}</strong>: ${bind.description}`;
@@ -197,8 +198,31 @@ const key_binds = Object.freeze({
   },
 }) satisfies Record<string, KeyBind>;
 
-function isKeyBind(key: string): key is keyof typeof key_binds {
-  return Object.hasOwn(key_binds, key);
+function isKeyBind(key: string): key is keyof typeof keyBinds {
+  return Object.hasOwn(keyBinds, key);
+}
+
+function startScroll(key: ScrollKey): void {
+  const idle = held.size === 0;
+  held.add(key);
+
+  if (idle) {
+    last = null;
+    requestAnimationFrame(step);
+  }
+}
+
+/** Scroll step, runs once per frame while j or k is held */
+function step(now: DOMHighResTimeStamp): void {
+  if (held.size === 0) return;
+
+  const dt = last === null ? 1 / 60 : (now - last) / 1000;
+  last = now;
+
+  const dir = Number(held.has("j")) - Number(held.has("k"));
+  window.scrollBy({ top: dir * SPEED * dt, behavior: "instant" });
+
+  requestAnimationFrame(step);
 }
 
 document.addEventListener("keydown", (event: KeyboardEvent) => {
@@ -207,13 +231,19 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
     helpBox = null;
     return;
   }
-
-  if (isKeyBind(event.key)) key_binds[event.key].action();
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (isKeyBind(event.key)) keyBinds[event.key].action();
 
   lastKey = event.key;
 });
 
-// Internal link handling (called from onclick attributes in rendered HTML)
+window.addEventListener("keyup", (event) => {
+  // lowercase so releasing after pressing Shift still stops the scroll
+  const key = event.key.toLowerCase();
+  if (key === "j" || key === "k") held.delete(key);
+});
+window.addEventListener("blur", () => held.clear());
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function handle_redirect(href: string): boolean {
   send({ t: "Redirect", c: { path: href } });
