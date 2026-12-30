@@ -69,6 +69,26 @@ impl ClientHandle {
     }
 }
 
+/// Owns the websocket write half and sends [ServerMsg]s with consistent logging.
+pub struct WsWrite {
+    ws_write: SplitSink<WebSocketStream<TcpStream>, WsMessage>,
+}
+
+impl WsWrite {
+    fn new(ws_write: SplitSink<WebSocketStream<TcpStream>, WsMessage>) -> Self {
+        Self { ws_write }
+    }
+
+    async fn send(&mut self, msg: ServerMsg) {
+        log::info!("Sending ws message: {}", msg.name());
+        log::debug!("Full sent ws message: {:?}", msg);
+
+        if let Err(e) = self.ws_write.send(msg.as_msg()).await {
+            log::error!("Failed to send ws message: {e}");
+        }
+    }
+}
+
 /// Enum returned by [Client::changed] to indicate if a `.md` file has changed.
 #[derive(Debug, Clone)]
 pub enum MdChanged {
@@ -118,58 +138,22 @@ impl Client {
         let mut interval =
             time::interval(Duration::from_millis(params.update_rate.unwrap_or(1000)));
 
-        let (mut ws_write, mut ws_read) = ws_stream.split();
+        let (ws_write, mut ws_read) = ws_stream.split();
+        let mut ws_write = WsWrite::new(ws_write);
 
-        // TODO: This should ideally be cleaned up (using a custom Stream type?). There are 4 different locations a message can be
-        // sent from which can lead to inconsistencies in logging
         loop {
             tokio::select! {
                 _ = interval.tick() => {
                     if let Ok(Some(html)) = self.get_latest_html_if_changed() {
-                        let msg = ServerMsg::HtmlUpdate { html };
-                        log::info!("Sending ws message: {}", msg.name());
-
-                        let _ = ws_write.send(msg.as_msg()).await;
+                        ws_write.send(ServerMsg::HtmlUpdate { html }).await;
                     }
                 }
 
                 Some(input_msg) = self.input_rx.recv() => self.handle_input_msg(input_msg, &mut ws_write).await,
 
                 incoming = ws_read.next() => {
-                    match incoming {
-                        Some(Ok(message)) => {
-                            match message {
-                                WsMessage::Text(msg_string) => {
-                                    if let Ok(client_msg) = serde_json::from_str::<ClientMsg>(&msg_string) {
-                                        log::info!("Received ws message: {}", client_msg.name());
-                                        log::debug!("Full received ws message: {:?}", client_msg);
-
-                                        let return_msg = self.handle_client_msg(client_msg);
-
-                                        if let Ok(()) = ws_write.send(return_msg.as_msg()).await {
-                                            log::info!("Sent ws response: {}", return_msg.name());
-                                            log::debug!("Full sent ws message: {:?}", return_msg);
-                                        } else {
-                                            log::error!("Failed to send server response.")
-                                        }
-                                    } else {
-                                        log::warn!("Invalid client message: {}", msg_string)
-                                    }
-                                },
-                                WsMessage::Close(_) => {
-                                    log::info!("Client initiated connection close");
-                                    break;
-                                }
-                                msg => {
-                                    log::warn!("Received unknown ws message: {msg:?}")
-                                }
-                            }
-                        }
-                        Some(Err(e)) => {
-                            log::error!("Error receiving message: {}", e);
-                            break;
-                        }
-                        None => break,
+                    if !self.handle_incoming(incoming, &mut ws_write).await {
+                        break;
                     }
                 }
             }
@@ -209,21 +193,57 @@ impl Client {
         }
     }
 
-    async fn handle_input_msg(
-        &mut self,
-        msg: ClientInputMsg,
-        ws_write: &mut SplitSink<WebSocketStream<TcpStream>, WsMessage>,
-    ) {
+    async fn handle_input_msg(&mut self, msg: ClientInputMsg, ws_write: &mut WsWrite) {
         match msg {
             ClientInputMsg::ConfigUpdate(config) => {
                 self.config = config;
-                if let Some(css) = self.current_css()
-                    && let Err(e) = ws_write.send(ServerMsg::CssUpdate { css }.as_msg()).await
-                {
-                    log::error!("Failed to send server response: {e}")
-                };
+                ws_write
+                    .send(ServerMsg::CssUpdate {
+                        css: self.current_css().unwrap_or_default(),
+                    })
+                    .await;
             }
         }
+    }
+
+    /// Handle one message polled from the read half.
+    ///
+    /// Returns `true` to keep the client running, `false` to stop the loop.
+    async fn handle_incoming<E: std::fmt::Debug + std::fmt::Display>(
+        &mut self,
+        incoming: Option<Result<WsMessage, E>>,
+        ws_write: &mut WsWrite,
+    ) -> bool {
+        match incoming {
+            Some(Ok(message)) => match message {
+                WsMessage::Text(msg_string) => {
+                    if let Ok(client_msg) = serde_json::from_str::<ClientMsg>(&msg_string) {
+                        log::info!("Received ws message: {}", client_msg.name());
+                        log::debug!("Full received ws message: {:?}", client_msg);
+
+                        let return_msg = self.handle_client_msg(client_msg);
+
+                        ws_write.send(return_msg).await;
+                    } else {
+                        log::warn!("Invalid client message: {}", msg_string)
+                    }
+                }
+                WsMessage::Close(_) => {
+                    log::info!("Client initiated connection close");
+                    return false;
+                }
+                msg => {
+                    log::warn!("Received unknown ws message: {msg:?}")
+                }
+            },
+            Some(Err(e)) => {
+                log::error!("Error receiving message: {}", e);
+                return false;
+            }
+            None => return false,
+        }
+
+        true
     }
 
     /// Read [Self::md_path] to a string and set [Self::md] to it

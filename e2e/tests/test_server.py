@@ -423,7 +423,6 @@ def test_config_reload_visible_to_new_client(server: Server) -> None:
     assert "#13579b" in msg["c"]["css"]
 
 
-@pytest.mark.xfail(strict=True, reason="removing all CSS sends no CssUpdate")
 def test_removing_css_file_pushes_empty_update(
     server_binary: str, tmp_path: Path
 ) -> None:
