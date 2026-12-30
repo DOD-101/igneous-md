@@ -142,9 +142,11 @@ impl Server {
         let id = match exited_res {
             Ok(id) => id,
             Err(e) => {
-                // TODO: the id is unknown here, so it stays in `clients` and the server never
-                // sees itself as empty. Break on `client_tasks.is_empty()` instead.
-                log::warn!("Client panicked: {e}");
+                log::error!("A connected client panicked: {e}");
+                log::error!(
+                    "This is a bug please report it at: https://github.com/DOD-101/igneous-md/tree/master"
+                );
+                log::error!("The server will continue running, but won't shut down on it's own.");
                 return;
             }
         };
