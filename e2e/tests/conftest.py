@@ -44,6 +44,7 @@ def server(server_binary: str, tmp_path: Path) -> Iterator[Server]:
     port_file = tmp_path / "port"
     proc = subprocess.Popen(
         [server_binary, "--config", str(config), "serve", "--port", "0"],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

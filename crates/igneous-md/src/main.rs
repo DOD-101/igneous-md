@@ -14,7 +14,7 @@
 
 use clap::{CommandFactory, Parser};
 use simple_logger::SimpleLogger;
-use std::fs;
+use std::{fs, io::Write, path::PathBuf};
 
 mod cli;
 mod client;
@@ -48,11 +48,20 @@ async fn run() -> Result<(), Error> {
             port,
             port_file,
             exit_after_last_client,
+            generate_config,
         } => {
-            // TODO: on a fresh install the css dir does not exist, so this fails and the viewer
-            // only reports that the server exited. Create the dir or prompt to generate it.
-            let config =
-                Config::new_from_disk(cli.config.clone()).map_err(Error::ConfigFromDiskFailed)?;
+            let config = match Config::new_from_disk(cli.config.clone()) {
+                Ok(config) => config,
+                Err(e) => {
+                    if generate_config.is_deny() || e.kind() != std::io::ErrorKind::NotFound {
+                        return Err(Error::ConfigFromDiskFailed(e));
+                    }
+
+                    self::generate_config(cli.config.clone(), generate_config.is_prompt()).await?;
+                    Config::new_from_disk(cli.config.clone())
+                        .map_err(Error::ConfigFromDiskFailed)?
+                }
+            };
 
             let (handle, port) = server::Server::new(config, exit_after_last_client)
                 .start(port)
@@ -74,10 +83,7 @@ async fn run() -> Result<(), Error> {
                 return Err(Error::ConfigDirExists);
             }
 
-            fs::create_dir_all(paths::code_highlight_dir(&cli.config))
-                .map_err(Error::ConfigGenFailed)?;
-
-            config::generate::generate_config_files(&paths::css_dir(&cli.config)).await?;
+            generate_config(cli.config.clone(), false).await?;
 
             Ok(())
         }
@@ -92,4 +98,34 @@ async fn run() -> Result<(), Error> {
             Ok(())
         }
     }
+}
+
+/// Generate the default config on disk, asking for confirmation first when `ask` is set.
+async fn generate_config(config_dir: PathBuf, ask: bool) -> Result<(), Error> {
+    if ask && !prompt_config_generation("Config not found on disk. Generate it now?") {
+        return Err(Error::ConfigFromDiskFailed(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "config not found on disk",
+        )));
+    }
+
+    fs::create_dir_all(paths::css_dir(&config_dir)).map_err(Error::ConfigGenFailed)?;
+    fs::create_dir_all(paths::code_highlight_dir(&config_dir)).map_err(Error::ConfigGenFailed)?;
+
+    config::generate::generate_config_files(&paths::css_dir(&config_dir)).await?;
+
+    Ok(())
+}
+
+/// Prompt the user for a yes/no answer.
+fn prompt_config_generation(question: &str) -> bool {
+    print!("{question} (y/N): ");
+    std::io::stdout().flush().ok();
+
+    let mut line = String::new();
+    if std::io::stdin().read_line(&mut line).is_err() {
+        return false;
+    }
+
+    matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }

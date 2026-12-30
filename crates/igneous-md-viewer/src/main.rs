@@ -37,7 +37,7 @@ fn main() -> ExitCode {
         Some(port) => port,
         None => match discover_port() {
             Ok(port) => port,
-            Err(_) => match spawn_server() {
+            Err(_) => match spawn_server(cli.no_generate_config) {
                 Ok(port) => port,
                 Err(()) => return ExitCode::SUCCESS,
             },
@@ -71,14 +71,23 @@ fn main() -> ExitCode {
 const PORT_VAR: &str = "IGNEOUS_PORT";
 const PORT_FILE: &str = "/tmp/igneous-md";
 
-fn spawn_server() -> Result<u16, ()> {
+fn spawn_server(no_generate_config: bool) -> Result<u16, ()> {
     let bin = server_bin();
     // A leftover file must not be mistaken for the server we are about to start.
     // TODO: two viewers starting at once can both spawn a server; the loser is left running
     // with no clients. Coordinate the spawn (e.g. lock the port file).
     let _ = fs::remove_file(port_file());
 
-    let mut child = match Command::new(&bin).args(["serve", "-e"]).spawn() {
+    let generate_flag = if no_generate_config {
+        "--generate-config=deny"
+    } else {
+        "--generate-config=auto"
+    };
+
+    let mut child = match Command::new(&bin)
+        .args(["serve", "-e", generate_flag])
+        .spawn()
+    {
         Ok(child) => child,
         Err(e) => {
             eprintln!("ERROR: Failed to start {}: {e}", bin.display());
@@ -177,4 +186,7 @@ pub struct Cli {
     /// If given the viewer will exit after conversion
     #[arg(short, long)]
     pub out: Option<String>,
+    /// Do not generate the config automatically when starting a server
+    #[arg(long)]
+    pub no_generate_config: bool,
 }

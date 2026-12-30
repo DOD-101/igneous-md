@@ -36,6 +36,20 @@ pub struct Cli {
     pub config: PathBuf,
 }
 
+#[derive(Debug, Default, Clone, Copy, strum::Display, strum::EnumIs, clap::ValueEnum)]
+#[strum(serialize_all = "lowercase")]
+pub enum GenerateConfig {
+    /// Prompt the user asking if the config should be generated
+    ///
+    /// This requires a network connection
+    #[default]
+    Prompt,
+    /// Generate the config without asking
+    Auto,
+    /// Don't generate the config
+    Deny,
+}
+
 /// Actions other than launching the server to view markdown
 #[derive(Debug, Subcommand)]
 pub enum Action {
@@ -47,8 +61,12 @@ pub enum Action {
         /// File to write the port the server is running on into
         #[arg(long, default_value = "/tmp/igneous-md", env = "IGNEOUS_PORT_FILE")]
         port_file: PathBuf,
+        /// The server will exit after the last client disconnects
         #[arg(short, long)]
         exit_after_last_client: bool,
+        /// Config Generation behavior
+        #[arg(long, default_value_t, value_enum)]
+        generate_config: GenerateConfig,
     },
     /// Generate shell completions
     Completions {

@@ -33,6 +33,7 @@ def run(
         [str(arg) for arg in args],
         capture_output=True,
         text=True,
+        stdin=subprocess.DEVNULL,
         timeout=timeout,
         cwd=cwd,
         env={**os.environ, **(env or {})},
@@ -69,6 +70,7 @@ def start_server(
     args = ["--port", "0"] if serve_args is None else serve_args
     proc = subprocess.Popen(
         [binary, "--config", str(config), "serve", *args],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
