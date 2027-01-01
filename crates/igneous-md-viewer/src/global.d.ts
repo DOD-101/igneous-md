@@ -41,11 +41,15 @@ declare let MathJax: MathJax;
 
 interface Window {
   handle_redirect: Function;
+  handle_export: (path: string) => void;
   MathJax: MathJax;
   webkit: {
     messageHandlers: {
       exportPDF: {
         postMessage(path: string): void;
+      };
+      requestExport: {
+        postMessage(): void;
       };
     };
   };

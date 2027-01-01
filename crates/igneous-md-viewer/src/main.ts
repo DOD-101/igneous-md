@@ -24,6 +24,10 @@ const exportPath: string | null = params.get("export");
 let exportStarted = false;
 let contentReady = false;
 let cssReady = false;
+let changed = false;
+let lastExportRequest: number | null = null;
+
+const EXPORT_COOLDOWN_MS = 1_000;
 
 window.MathJax = {
   options: {
@@ -70,12 +74,40 @@ function send(msg: ClientMsg): void {
 }
 
 // Message handling
-function maybeStartExport() {
+/** Typeset the current content if a new message arrived since the last pass. */
+async function typeset(): Promise<void> {
+  if (!changed) return;
+  changed = false;
+
+  await Promise.race([
+    new Promise((_, reject) => {
+      setTimeout(() => reject(new Error("Failed to typset after 5s.")), 5_000);
+    }),
+    MathJax.typesetPromise!(),
+  ]);
+  console.log("Typesetting finished.");
+}
+
+/** Actually export the current page to PDF at `path`. */
+function startExport(path: string): void {
+  window.webkit.messageHandlers.exportPDF.postMessage(path);
+}
+
+function maybeStartExport(): void {
   if (!exportPath || exportStarted || !contentReady || !cssReady) return;
 
   exportStarted = true;
+  startExport(exportPath);
+}
 
-  window.webkit.messageHandlers.exportPDF.postMessage(exportPath!);
+function requestExport(): void {
+  if (!contentReady || !cssReady) return;
+
+  const now = performance.now();
+  if (lastExportRequest !== null && now - lastExportRequest < EXPORT_COOLDOWN_MS) return;
+  lastExportRequest = now;
+
+  window.webkit.messageHandlers.requestExport.postMessage();
 }
 
 ws.onmessage = (event: MessageEvent) => {
@@ -110,18 +142,10 @@ ws.onmessage = (event: MessageEvent) => {
       console.warn("Unknown message type:", data.t);
       return;
   }
-  Promise.race([
-    new Promise((_, reject) => {
-      setTimeout(() => reject(new Error("Failed to typset after 5s.")), 5_000);
-    }),
-    MathJax.typesetPromise!()
-      .then(() => {
-        maybeStartExport();
-      })
-      .finally(() => {
-        console.log("Typesetting finished.");
-      }),
-  ]);
+  changed = true;
+  typeset()
+    .catch((error) => console.error(error))
+    .finally(maybeStartExport);
 };
 
 ws.onopen = () => {
@@ -136,6 +160,10 @@ const keyBinds = Object.freeze({
   C: {
     description: "Previous theme",
     action: () => send({ t: "ChangeCss", c: { index: -1, relative: true } }),
+  },
+  e: {
+    description: "Export to PDF",
+    action: () => requestExport(),
   },
   r: {
     description: "Default page",
@@ -258,4 +286,9 @@ window.handle_redirect = function (href: string): boolean {
   send({ t: "Redirect", c: { path: href } });
   window.scrollTo(0, 0);
   return false;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+window.handle_export = function (path: string): void {
+  startExport(path);
 };

@@ -11,7 +11,7 @@ authors.workspace = true
 [dependencies]
 clap.workspace = true
 clap_complete.workspace = true
-gtk4 = "0.10.3"
+gtk4 = { version = "0.10.3", features = ["v4_10"] }
 webkit6 = "0.5.0"
 mime_guess = "2.0.5"
 

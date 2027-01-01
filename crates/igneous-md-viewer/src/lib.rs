@@ -8,8 +8,8 @@ use std::{
 };
 
 use gtk4::{
-    Application, ApplicationWindow, PAPER_NAME_A4, PageSetup, PaperSize, PrintSettings, gio, glib,
-    prelude::*,
+    Application, ApplicationWindow, FileDialog, PAPER_NAME_A4, PageSetup, PaperSize, PrintSettings,
+    gio, glib, prelude::*,
 };
 use webkit6::{
     CacheModel, PrintOperation, Settings, URISchemeRequest, UserContentManager, WebContext,
@@ -114,6 +114,7 @@ impl<'a> Viewer<'a> {
 
         let content = UserContentManager::new();
         content.register_script_message_handler("exportPDF", None);
+        content.register_script_message_handler("requestExport", None);
 
         let view = WebView::builder()
             .web_context(&context)
@@ -126,17 +127,48 @@ impl<'a> Viewer<'a> {
                     .build(),
             )
             .build();
-        view.show();
+        view.set_visible(true);
 
         let web_view_clone = view.clone();
         let app_clone = app.clone();
-        content.connect_script_message_received(None, move |_manager, value| {
+        content.connect_script_message_received(Some("exportPDF"), move |_manager, value| {
             Self::export(
                 app_clone.clone(),
                 &web_view_clone,
                 &value.to_string(),
                 export,
                 exit_code.clone(),
+            );
+        });
+
+        let dialog_window = window.clone();
+        let dialog_view = view.clone();
+        content.connect_script_message_received(Some("requestExport"), move |_manager, _value| {
+            let dialog = FileDialog::builder()
+                .title("Export to PDF")
+                .initial_name("export.pdf")
+                .modal(true)
+                .build();
+
+            let view = dialog_view.clone();
+            dialog.save(
+                Some(&dialog_window),
+                gio::Cancellable::NONE,
+                move |result| {
+                    if let Ok(file) = result
+                        && let Some(path) = file.path()
+                    {
+                        let path = path.to_string_lossy();
+                        let script = format!("window.handle_export({})", js_string_literal(&path));
+                        view.evaluate_javascript(
+                            &script,
+                            None,
+                            None,
+                            gio::Cancellable::NONE,
+                            |_| {},
+                        );
+                    }
+                },
             );
         });
 
@@ -294,9 +326,38 @@ fn encode(value: &str) -> String {
     out
 }
 
+/// Escape a path as a JavaScript string literal for `evaluate_javascript`.
+fn js_string_literal(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn js_string_literal_escapes_special_chars() {
+        assert_eq!(
+            js_string_literal("/tmp/a\"b\\c\nd"),
+            "\"/tmp/a\\\"b\\\\c\\nd\""
+        );
+        assert_eq!(
+            js_string_literal("/tmp/ü #1 & 2.pdf"),
+            "\"/tmp/ü #1 & 2.pdf\""
+        );
+    }
 
     #[test]
     fn app_id_is_unique_per_document() {
